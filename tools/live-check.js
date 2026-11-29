@@ -83,10 +83,22 @@ const getJson = (url) => new Promise((resolve, reject) => {
   await send('Runtime.enable');
   await send('Page.enable');
   await send('Page.navigate', { url: URL });
-  await new Promise((r) => setTimeout(r, 12000));
+
+  // 等页面真的把菜单渲染出来（网络慢时 12 秒可能不够）
+  let ready = false;
+  for (let i = 0; i < 40 && !ready; i += 1) {
+    await new Promise((r) => setTimeout(r, 600));
+    try {
+      ready = await evaluate("typeof windows !== 'undefined' && windows.length > 0 && document.querySelectorAll('.window-item').length > 0");
+    } catch (_) { ready = false; }
+  }
+  if (!ready) {
+    await send('Page.navigate', { url: URL });
+    await new Promise((r) => setTimeout(r, 8000));
+  }
 
   if (CANTEEN) {
-    await evaluate("document.querySelector('[data-canteen=\"" + CANTEEN + "\"]').click(), true");
+    await evaluate("(document.querySelector('[data-canteen=\"" + CANTEEN + "\"]') || {click(){}}).click(), true");
     await new Promise((r) => setTimeout(r, 1200));
   }
 
