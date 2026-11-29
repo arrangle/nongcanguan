@@ -70,10 +70,17 @@
     }
     if (name === 'account') { setPage('records'); return; }
     if (name === 'choose') { setPage('choose'); renderCanteenCards(); return; }
+    if (name === 'all') { setPage('all'); if (typeof window.renderCampusPage === 'function') window.renderCampusPage(); return; }
     if (name === 'peaks') { setPage('peaks'); renderPeaks(); return; }
     if (name === 'favorites') { setPage('favorites'); renderFavorites(); return; }
     setPage(name);
   }
+
+  // 其它模块（比如「全部菜品」页）需要跳回按食堂看的窗口页
+  window.showWindowsPage = function () {
+    setPage('windows');
+    if (typeof window.decorateWindows === 'function') window.decorateWindows();
+  };
 
   // ------------------------------------------------------------------ 窗口条排队角标
   let summary = null;
@@ -564,8 +571,12 @@
 
     $('#entryBox') && $('#entryBox').addEventListener('click', () => {
       enterApp('more');
-      const draw = $('#boxDraw');
-      if (draw) draw.click();
+      const panel = $('.blindbox-panel');
+      if (panel) panel.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      const campus = $('#boxCampus');
+      if (campus) campus.classList.add('attn');
+      setTimeout(() => { if (campus) campus.classList.remove('attn'); }, 1800);
+      toast('先选一下你在东校区还是西校区，再抽盲盒');
     });
     $('#entryPredict') && $('#entryPredict').addEventListener('click', () => enterApp('predict'));
     $('#entryEnter') && $('#entryEnter').addEventListener('click', () => enterApp('choose'));

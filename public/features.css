@@ -143,3 +143,7 @@
   .queue-list, .meal-items { grid-template-columns: 1fr; }
   .queue-strip-head > div, .planner-head > div { min-width: 0; }
 }
+
+/* 盲盒两个按钮：别被挤成竖排 */
+.box-actions { flex-wrap: wrap; }
+.box-actions .button { white-space: nowrap; }

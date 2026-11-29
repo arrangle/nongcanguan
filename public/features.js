@@ -291,6 +291,42 @@
   // ---------------------------------------------------------------- 今日盲盒
   const BOX_EMOJI = { meat: '🍗', noodles: '🍜', leaf: '🥬', rice: '🍚', egg: '🥚', bowl: '🥣' };
   let boxRolling = false;
+  let boxCampus = null;
+
+  const CAMPUS_IDS = {
+    east: ['gong1', 'gong2', 'gong3', 'yan1'],
+    west: ['he1', 'he2', 'yi1', 'yi2', 'yi3'],
+  };
+
+  function campusLabel(campus) {
+    return campus === 'west' ? '西校区' : '东校区';
+  }
+
+  // 这个校区里真正有菜品的食堂（待录入的不参与抽取）
+  function boxCanteens(campus) {
+    const ids = CAMPUS_IDS[campus] || [];
+    const names = (typeof canteens !== 'undefined' && Array.isArray(canteens)) ? canteens : [];
+    const listWindows = (typeof windows !== 'undefined' && Array.isArray(windows)) ? windows : [];
+    return names.filter(function (canteen) {
+      if (ids.indexOf(canteen.id) === -1) return false;
+      if (canteen.status !== 'online') return false;
+      return listWindows.some(function (w) { return w.canteenId === canteen.id; });
+    });
+  }
+
+  function paintBoxCampus() {
+    $$('#boxCampus [data-box-campus]').forEach(function (button) {
+      button.classList.toggle('active', button.getAttribute('data-box-campus') === boxCampus);
+      button.setAttribute('aria-pressed', String(button.getAttribute('data-box-campus') === boxCampus));
+    });
+    const hint = $('#boxCampusHint');
+    if (hint) {
+      const count = boxCampus ? boxCanteens(boxCampus).length : 0;
+      hint.textContent = boxCampus
+        ? '已选 ' + campusLabel(boxCampus) + '（' + count + ' 家食堂可抽），再点「抽一个」'
+        : '先选校区，再从该校区随机一家食堂里抽菜';
+    }
+  }
 
   function drawBox() {
     if (boxRolling) return;
@@ -298,15 +334,38 @@
     const stage = $('#boxStage');
     if (!all.length || !stage) return;
 
+    if (!boxCampus) {
+      toast('先选一下你在东校区还是西校区');
+      const host = $('#boxCampus');
+      if (host) {
+        host.classList.add('attn');
+        setTimeout(function () { host.classList.remove('attn'); }, 1200);
+      }
+      return;
+    }
+
+    const poolCanteens = boxCanteens(boxCampus);
+    if (!poolCanteens.length) {
+      toast(campusLabel(boxCampus) + '还没有录入菜品的食堂');
+      return;
+    }
+
+    // 第一步：在这个校区里随机一家食堂
+    const canteen = poolCanteens[Math.floor(Math.random() * poolCanteens.length)];
+    // 第二步：只在这家食堂里抽菜，保证抽到的是同一家食堂的菜
+    const canteenDishes = all.filter(function (dish) { return dish.window.canteenId === canteen.id; });
+    if (!canteenDishes.length) { toast('这家食堂暂时没有菜品'); return; }
+
     boxRolling = true;
     stage.classList.add('rolling');
-    stage.innerHTML = '<div class="box-emoji shake">🎁</div><p class="box-loading">正在摇盲盒…</p>';
+    stage.innerHTML = '<div class="box-emoji shake">🎁</div><p class="box-loading">正在 ' +
+      esc(canteen.name) + ' 里摇盲盒…</p>';
 
     setTimeout(function () {
       let history = [];
       try { history = JSON.parse(localStorage.getItem('cau-box-history') || '[]'); } catch (_) { history = []; }
-      let pool = all.filter(function (dish) { return history.indexOf(dish.id) === -1; });
-      if (!pool.length) pool = all.slice();
+      let pool = canteenDishes.filter(function (dish) { return history.indexOf(dish.id) === -1; });
+      if (!pool.length) pool = canteenDishes.slice();
 
       const dish = pool[Math.floor(Math.random() * pool.length)];
       history.push(dish.id);
@@ -317,14 +376,15 @@
       const w = dish.window;
       stage.classList.remove('rolling');
       stage.innerHTML = '<div class="box-result">' +
+        '<p class="box-canteen">' + esc(campusLabel(boxCampus)) + ' · ' + esc(canteen.name) + '</p>' +
         '<div class="box-emoji">' + (BOX_EMOJI[dish.icon] || '🍽️') + '</div>' +
         '<h3>' + esc(dish.name) + '</h3>' +
-        '<p class="box-window">' + esc(w.number) + ' 号 · ' + esc(w.name) + '</p>' +
+        '<p class="box-window">' + (w.number ? esc(w.number) + ' 号 · ' : '') + esc(w.name) + '</p>' +
         '<p class="box-meta">' + Math.round(dish.kcal * ratio) + ' kcal · 蛋白 ' + (dish.protein * ratio).toFixed(1) + 'g' +
           (stat ? ' · ★ ' + Number(stat.rating).toFixed(1) : '') + '</p>' +
         '<div class="box-tags">' + (dish.labels || []).slice(0, 3).map(function (t) { return '<span>' + esc(t) + '</span>'; }).join('') + '</div>' +
         '<div class="box-actions">' +
-          '<button class="button button-quiet" type="button" id="boxDrawAgain">再抽一次</button>' +
+          '<button class="button button-quiet" type="button" id="boxDrawAgain">在这个校区再抽一次</button>' +
           '<button class="button button-primary" type="button" data-box-open="' + esc(dish.id) + '">去看看 ›</button>' +
         '</div>' +
       '</div>';
@@ -518,6 +578,19 @@
         return;
       }
 
+      const campusButton = target.closest('[data-box-campus]');
+      if (campusButton) {
+        boxCampus = campusButton.getAttribute('data-box-campus');
+        paintBoxCampus();
+        // 换校区就把上一次的结果清掉，避免误以为还是新校区的菜
+        const stageHost = $('#boxStage');
+        if (stageHost && !boxRolling) {
+          stageHost.innerHTML = '<div class="box-empty"><div class="box-emoji">🎁</div>' +
+            '<p class="box-loading">已切到' + esc(campusLabel(boxCampus)) + '，点「抽一个」开抽。</p></div>';
+        }
+        return;
+      }
+
       if (target.closest('#boxDraw') || target.closest('#boxDrawAgain')) {
         drawBox();
         return;
@@ -546,6 +619,7 @@
   function init() {
     installHooks();
     bindEvents();
+    paintBoxCampus();
     loadSummary()
       .catch(() => {
         const list = $('#queueList');

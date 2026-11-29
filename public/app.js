@@ -213,11 +213,15 @@ function getVisibleDishes() {
   });
 }
 
-function dishCard(d) {
+function dishCard(d, options) {
   const [color, tint] = iconStyles[d.icon] || iconStyles.bowl;
   const photo = dishPhoto(d);
   const faved = typeof window.isFav === "function" && window.isFav(d.id);
   const tags = (d.labels || []).slice(0, 3);
+  const canteen = getCanteen(d.window.canteenId) || {};
+  const origin = options && options.origin
+    ? ` · ${canteen.name || d.window.canteenId}${d.window.number ? " " + d.window.number + " 号窗口" : " " + d.window.name}`
+    : "";
   const photoButton = photo.match
     ? `<button class="dish-photo-btn subtle" type="button" data-photo="${d.id}" aria-label="给${d.name}换一张实拍图">换一张</button>`
     : `<button class="dish-photo-btn" type="button" data-photo="${d.id}" aria-label="上传${d.name}的实拍图，得 20 积分">拍照上传 <b>+20</b></button>`;
@@ -234,7 +238,7 @@ function dishCard(d) {
         <h3>${d.name}</h3>
         ${priceHTML(d)}
       </div>
-      <div class="dish-meta">${d.source === "AI估算" ? "AI估算" : d.source} · ${round(d.kcal)} kcal/100g · 蛋白 ${one(d.protein)}g${state.query ? ` · ${d.window.number ? d.window.number + " 号窗口 · " : ""}${d.window.name}` : ""}</div>
+      <div class="dish-meta">${d.source === "AI估算" ? "AI估算" : d.source} · ${round(d.kcal)} kcal/100g · 蛋白 ${one(d.protein)}g${state.query ? ` · ${d.window.number ? d.window.number + " 号窗口 · " : ""}${d.window.name}` : ""}${origin}</div>
       <div class="dish-tags">${tags.map((t) => `<span>${t}</span>`).join("")}</div>
       <div class="dish-card-bottom">
         <button class="dish-detail-button" type="button" data-open="${d.id}">营养详情</button>
@@ -260,7 +264,7 @@ function renderDishes() {
     : active
       ? `${active.number ? active.number + " 号窗口 · " : active.name + " · "}${items.length} 道菜品 · 营养按每100g展示`
       : "该食堂暂未录入窗口";
-  $("#dishGrid").innerHTML = items.map(dishCard).join("");
+  $("#dishGrid").innerHTML = items.map(d => dishCard(d)).join("");
   $("#dishGrid").hidden = items.length === 0;
   $("#emptyState").hidden = items.length !== 0;
 }

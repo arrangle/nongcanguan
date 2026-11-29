@@ -257,3 +257,34 @@ dialog .icon-button:focus-visible,
   .entry:not([hidden]) ~ .mobile-nav,
   .entry:not([hidden]) ~ .mobile-tray-button { display: none; }
 }
+
+/* 全部菜品：校区切换在手机上压缩成两格 */
+@media (max-width: 900px) {
+  .campus-switch { gap: 8px; }
+  .campus-tab { padding: 12px; }
+  .campus-tab span { font-size: 15px; }
+  .campus-tab b { font-size: 20px; }
+  .campus-tab small { display: none; }
+  .canteen-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .canteen-chips::-webkit-scrollbar { display: none; }
+  .canteen-chip { flex: 0 0 auto; }
+  .box-campus-btn { flex: 1; min-height: 40px; }
+  .box-campus-hint { flex-basis: 100%; }
+}
+
+/* 页面标题旁的次要按钮：手机上占满一行，别被挤成竖排 */
+@media (max-width: 900px) {
+  .page-head .button {
+    align-self: stretch;
+    width: 100%;
+    min-height: 40px;
+    white-space: nowrap;
+  }
+  .page-head > div { width: 100%; }
+}
+
+/* 手机上盲盒按钮竖着排，避免文字被压成一行一个字 */
+@media (max-width: 600px) {
+  .box-actions { flex-direction: column; }
+  .box-actions .button { width: 100%; min-height: 44px; }
+}

@@ -1065,3 +1065,64 @@ body { font-size: 15.5px; line-height: 1.7; }
 
 /* 手机底部导航（桌面隐藏，mobile.css 里启用） */
 .mobile-nav { display: none; }
+
+/* ================================================================
+   全部菜品（按校区汇总）
+   ================================================================ */
+.campus-switch { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 4px 0 14px; }
+.campus-tab {
+  display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 8px;
+  padding: 14px 16px; text-align: left;
+  border: 1px solid var(--line); border-radius: 16px; background: var(--surface);
+  transition: .18s ease;
+}
+.campus-tab span { color: var(--green); font-size: 16px; font-weight: 700; }
+.campus-tab b { color: var(--green-2); font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.campus-tab small { grid-column: 1 / -1; color: #8d9a91; font-size: 11px; }
+.campus-tab:hover { border-color: #b9cbb2; }
+.campus-tab.active { border-color: var(--green); background: linear-gradient(145deg, #f4f8ef, #e7f0e2); }
+
+.campus-toolbar { display: flex; flex-direction: column; gap: 10px; margin-bottom: 10px; }
+.canteen-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.canteen-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 34px; padding: 0 12px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--surface);
+  color: #5f7267; font-size: 12.5px;
+}
+.canteen-chip b { color: #9aa79e; font-size: 11px; font-variant-numeric: tabular-nums; }
+.canteen-chip:hover { border-color: var(--green); color: var(--green); }
+.canteen-chip.active { border-color: var(--green); background: var(--green); color: #fff; }
+.canteen-chip.active b { color: rgba(255, 255, 255, .8); }
+.canteen-chip.pending { opacity: .55; }
+
+.campus-summary { margin: 2px 2px 10px; color: #7f8f84; font-size: 12px; }
+.campus-summary b { color: var(--green); font-size: 13px; }
+.campus-more-wrap { display: flex; justify-content: center; margin: 16px 0 8px; }
+#campusMore { min-width: 180px; min-height: 40px; }
+
+/* 盲盒：先选校区 */
+.box-campus {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 10px 0 2px;
+}
+.box-campus-label { color: #7f8f84; font-size: 12.5px; }
+.box-campus-btn {
+  min-height: 34px; padding: 0 16px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--surface);
+  color: #5f7267; font-size: 13px;
+  transition: .16s ease;
+}
+.box-campus-btn:hover { border-color: var(--green); color: var(--green); }
+.box-campus-btn.active { border-color: var(--green); background: var(--green); color: #fff; }
+.box-campus-hint { color: #9aa79e; font-size: 11.5px; }
+.box-campus.attn .box-campus-btn { animation: campus-attn .5s ease 2; }
+@keyframes campus-attn {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(44, 102, 81, 0); }
+  50% { box-shadow: 0 0 0 5px rgba(44, 102, 81, .18); }
+}
+.box-canteen {
+  display: inline-block; margin-bottom: 2px; padding: 3px 10px;
+  border-radius: 999px; background: #e7f0e2; color: var(--green);
+  font-size: 11.5px; font-weight: 600; letter-spacing: .3px;
+}

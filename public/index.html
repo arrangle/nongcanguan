@@ -15,6 +15,7 @@
   <script src="app.js" defer></script>
   <script src="features.js" defer></script>
   <script src="shell.js" defer></script>
+  <script src="campus.js" defer></script>
   <script src="contribute.js" defer></script>
   <script src="motion.js" defer></script>
 </head>
@@ -96,7 +97,8 @@
 
       <nav class="side-section" aria-label="浏览">
         <p class="side-title">浏览</p>
-        <button class="side-link active" data-nav="windows" type="button" aria-current="page">全部菜品</button>
+        <button class="side-link active" data-nav="all" type="button" aria-current="page">全部菜品</button>
+        <button class="side-link" data-nav="windows" type="button">按食堂看窗口</button>
         <button class="side-link" data-nav="rank" type="button">人气榜</button>
         <button class="side-link" data-nav="peaks" type="button">高峰预测</button>
         <button class="side-link" data-nav="favorites" type="button">我的收藏</button>
@@ -140,6 +142,43 @@
           </div>
         </div>
         <div class="canteen-cards" id="canteenCards"></div>
+      </section>
+
+      <!-- 页面：全部菜品（按校区汇总，不按食堂切分） -->
+      <section class="page" data-page="all" hidden>
+        <div class="page-head">
+          <div>
+            <span class="section-index">02</span>
+            <h2>全部菜品 <small>按校区看，不按食堂切</small></h2>
+            <p>东校区把公一、公二、公三、研一的菜合在一起看；西校区把和园、颐园各层合在一起看。每道菜都标了它所在的食堂和窗口。</p>
+          </div>
+          <button class="button button-quiet" id="campusToWindows" type="button">按食堂看窗口</button>
+        </div>
+
+        <div class="campus-switch" id="campusSwitch" role="tablist" aria-label="选择校区">
+          <button class="campus-tab active" type="button" data-campus="east" role="tab" aria-selected="true">
+            <span>东校区</span><b id="campusCountEast">0</b><small>公一 · 公二 · 公三 · 研一</small>
+          </button>
+          <button class="campus-tab" type="button" data-campus="west" role="tab" aria-selected="false">
+            <span>西校区</span><b id="campusCountWest">0</b><small>和园一/二层 · 颐园一/二/三层</small>
+          </button>
+        </div>
+
+        <div class="campus-toolbar">
+          <label class="search-box" for="campusSearch">
+            <svg class="icon"><use href="#i-search"/></svg>
+            <input id="campusSearch" type="search" autocomplete="off" placeholder="在东校区里搜菜品，比如“鸡胸肉”">
+          </label>
+          <div class="canteen-chips" id="canteenChips" role="group" aria-label="按食堂筛选"></div>
+        </div>
+
+        <div class="campus-summary" id="campusSummary"></div>
+        <div class="dish-grid campus-grid" id="campusGrid"></div>
+        <div class="campus-more-wrap"><button class="button button-quiet" id="campusMore" type="button" hidden>显示更多</button></div>
+        <div class="empty-state" id="campusEmpty" hidden>
+          <span><svg class="icon"><use href="#i-search"/></svg></span>
+          <h3>这个校区还没有匹配的菜品</h3><p>换个关键词，或把食堂筛选切回「全部食堂」。</p>
+        </div>
       </section>
 
       <!-- 页面：窗口 -->
@@ -368,9 +407,15 @@
           <div class="blindbox-head">
             <div>
               <span class="eyebrow">BLIND BOX · 选择困难救星</span>
-              <h2>今天吃什么 <small>从已录入菜品里抽一道，避开最近抽过的</small></h2>
+              <h2>今天吃什么 <small>先选校区，随机一个食堂，再从这家食堂里抽一道</small></h2>
             </div>
             <button class="button button-quiet" id="boxDraw" type="button">抽一个</button>
+          </div>
+          <div class="box-campus" id="boxCampus" role="group" aria-label="你在哪个校区">
+            <span class="box-campus-label">你现在在</span>
+            <button class="box-campus-btn" type="button" data-box-campus="east">东校区</button>
+            <button class="box-campus-btn" type="button" data-box-campus="west">西校区</button>
+            <span class="box-campus-hint" id="boxCampusHint">先选校区，再从该校区随机一家食堂里抽菜</span>
           </div>
           <div class="box-stage" id="boxStage">
             <div class="box-empty">
@@ -426,7 +471,7 @@
   </div>
 
   <nav class="mobile-nav" id="mobileNav" aria-label="手机端导航">
-    <button class="mn-item active" data-nav="windows" type="button"><svg class="icon"><use href="#i-bowl"/></svg><span>菜品</span></button>
+    <button class="mn-item active" data-nav="all" type="button"><svg class="icon"><use href="#i-bowl"/></svg><span>菜品</span></button>
     <button class="mn-item" data-nav="predict" type="button"><svg class="icon"><use href="#i-trend"/></svg><span>排队</span></button>
     <button class="mn-item" data-nav="points" type="button"><svg class="icon"><use href="#i-plate"/></svg><span>积分<b class="mn-badge" id="pointsNavValue" hidden>0</b></span></button>
     <button class="mn-item" data-nav="favorites" type="button"><svg class="icon"><use href="#i-heart"/></svg><span>收藏</span></button>

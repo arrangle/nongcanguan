@@ -175,10 +175,26 @@ async function waitForPort(timeoutMs = 15000) {
     record('窗口条与排队角标', Boolean(stripQueue), stripQueue);
 
     // 1. 菜品目录
-    await waitFor('document.querySelectorAll(".dish-card").length > 0', '菜品卡片渲染');
-    const dishCount = await evaluate('document.querySelectorAll(".dish-card").length');
+    await waitFor('document.querySelectorAll("#dishGrid .dish-card").length > 0', '菜品卡片渲染');
+    const dishCount = await evaluate('document.querySelectorAll("#dishGrid .dish-card").length');
     const total = await evaluate('typeof allDishes !== "undefined" ? allDishes.length : -1');
     record('菜单目录渲染', dishCount > 0 && total >= 43, `当前窗口 ${dishCount} 张卡片，全站 ${total} 道菜`);
+
+    // 1.1 全部菜品：按校区汇总
+    await evaluate(`(function(){ const nav=document.querySelector('[data-nav="all"]'); if(nav) nav.click(); return true; })()`);
+    await waitFor('document.querySelectorAll("#campusGrid .dish-card").length > 0', '校区汇总页', 6000);
+    const campusInfo = await evaluate(`(function(){
+      const east = Number((document.querySelector('#campusCountEast') || {}).textContent || 0);
+      const west = Number((document.querySelector('#campusCountWest') || {}).textContent || 0);
+      const meta = (document.querySelector('#campusGrid .dish-meta') || {}).textContent || '';
+      const chips = document.querySelectorAll('.canteen-chip').length;
+      return { east: east, west: west, meta: meta, chips: chips };
+    })()`);
+    record('全部菜品按校区汇总',
+      campusInfo.east > 0 && campusInfo.west > 0 && /食堂/.test(campusInfo.meta) && campusInfo.chips >= 3,
+      `东区 ${campusInfo.east} 道 / 西区 ${campusInfo.west} 道 · 卡片标注「${campusInfo.meta.split('·').pop().trim()}」`);
+    await evaluate(`(function(){ const nav=document.querySelector('[data-nav="windows"]'); if(nav) nav.click(); return true; })()`);
+    await new Promise((r) => setTimeout(r, 400));
 
     // 2. 排队雷达
     await waitFor('document.querySelectorAll(".queue-card").length === 6', '排队卡片渲染');
@@ -187,8 +203,8 @@ async function waitForPort(timeoutMs = 15000) {
     // 3. 搜索与筛选真实生效
     await evaluate(`(function(){ const i=document.querySelector('#searchInput'); i.value='肠粉'; i.dispatchEvent(new Event('input',{bubbles:true})); return true; })()`);
     await new Promise((r) => setTimeout(r, 400));
-    const searchCount = await evaluate('document.querySelectorAll(".dish-card").length');
-    const searchFirst = await evaluate('document.querySelector(".dish-card h3") ? document.querySelector(".dish-card h3").textContent : ""');
+    const searchCount = await evaluate('document.querySelectorAll("#dishGrid .dish-card").length');
+    const searchFirst = await evaluate('document.querySelector("#dishGrid .dish-card h3") ? document.querySelector("#dishGrid .dish-card h3").textContent : ""');
     record('搜索联动', searchCount > 0 && searchCount < 43, `"肠粉" 命中 ${searchCount} 道`);
     await evaluate(`document.querySelector('#resetFilters').click(), true`);
 
@@ -251,12 +267,24 @@ async function waitForPort(timeoutMs = 15000) {
     record('整餐加入餐盘', Number(trayCount) >= mealCount, '餐盘共 ' + trayCount + ' 道');
     await screenshot('04-planner');
 
-    // 9. 今日盲盒
+    // 9. 今日盲盒：先选校区，再从该校区随机一家食堂里抽
+    await evaluate(`document.querySelector('[data-box-campus="east"]').click(), true`);
+    await new Promise((r) => setTimeout(r, 300));
     await evaluate(`document.querySelector('#boxDraw').click(), true`);
     await waitFor('!!document.querySelector("#boxStage .box-result")', '盲盒抽取', 8000);
     const boxName = await evaluate(`document.querySelector('#boxStage h3') ? document.querySelector('#boxStage h3').textContent : ''`);
     const boxKcal = await evaluate(`document.querySelector('.box-meta') ? document.querySelector('.box-meta').textContent : ''`);
-    record('今日盲盒抽取', Boolean(boxName) && /kcal/.test(boxKcal), boxName + ' / ' + boxKcal);
+    const boxCanteen = await evaluate(`document.querySelector('.box-canteen') ? document.querySelector('.box-canteen').textContent : ''`);
+    const boxCanteenId = await evaluate(`(function(){
+      const btn = document.querySelector('[data-box-open]');
+      if (!btn) return null;
+      const d = allDishes.find(function (x) { return x.id === btn.getAttribute('data-box-open'); });
+      return d ? d.window.canteenId : null;
+    })()`);
+    const EAST_IDS = ['gong1', 'gong2', 'gong3', 'yan1'];
+    record('今日盲盒抽取（校区内）',
+      Boolean(boxName) && /kcal/.test(boxKcal) && EAST_IDS.indexOf(boxCanteenId) > -1,
+      boxCanteen + ' → ' + boxName + ' / ' + boxKcal);
     await evaluate(`document.querySelector('.blindbox-panel').scrollIntoView({ block: 'center' }), true`);
     await new Promise((r) => setTimeout(r, 2600));
     await screenshot('05-blindbox');
