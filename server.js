@@ -32,6 +32,8 @@ const PHOTO_DAILY_LIMIT = 20;
 const QUEUE_WINDOW_MS = 20 * 60 * 1000; // 20 分钟内的上报参与聚合
 const REPORT_COOLDOWN_MS = 3 * 60 * 1000; // 同设备同窗口 3 分钟一次
 const REVIEW_OVERWRITE_MS = 24 * 60 * 60 * 1000;
+const SOLD_OUT_MS = 120 * 60 * 1000; // 售罄状态 2 小时内有效，超时自动恢复
+const SOLD_OUT_COOLDOWN_MS = 60 * 1000; // 同设备同菜品 1 分钟一次
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -80,7 +82,7 @@ reindex();
 
 // ---------------------------------------------------------------- 运行库
 function emptyDb() {
-  return { version: 2, createdAt: Date.now(), reviews: [], queueReports: [], dishPhotos: {}, points: {} };
+  return { version: 3, createdAt: Date.now(), reviews: [], queueReports: [], dishPhotos: {}, points: {}, soldOut: {} };
 }
 
 function loadDb() {
@@ -93,7 +95,8 @@ function loadDb() {
     // 老数据平滑升级：补上图片库与积分表
     if (!parsed.dishPhotos || typeof parsed.dishPhotos !== 'object') parsed.dishPhotos = {};
     if (!parsed.points || typeof parsed.points !== 'object') parsed.points = {};
-    parsed.version = 2;
+    if (!parsed.soldOut || typeof parsed.soldOut !== 'object') parsed.soldOut = {};
+    parsed.version = 3;
     return parsed;
   } catch (err) {
     if (fs.existsSync(DB_FILE)) console.error(`[数据] db.json 读取失败，将重建：${err.message}`);
@@ -204,7 +207,7 @@ function summary() {
     const s = dishStats(id);
     if (s.reviewCount) ratings[id] = s;
   }
-  return { queues, ratings, stats: stats() };
+  return { queues, ratings, soldOut: soldOutView(), stats: stats() };
 }
 
 // ---------------------------------------------------------------- 积分
@@ -213,6 +216,7 @@ const POINT_RULES = [
   { type: 'photo_more', label: '补充同一菜品的其它照片', points: 5, dailyCap: 100, hint: '这道菜已经有图时，再传一张算补充' },
   { type: 'review', label: '点评一道菜', points: 5, dailyCap: 30, hint: '24 小时内重复评价同一道菜不重复计分' },
   { type: 'queue', label: '上报一次窗口排队', points: 2, dailyCap: 20, hint: '同一窗口 3 分钟内只算一次' },
+  { type: 'soldout', label: '上报菜品售罄 / 补货', points: 2, dailyCap: 20, hint: '同一道菜 1 分钟内只算一次' },
 ];
 const RULE_BY_TYPE = new Map(POINT_RULES.map((r) => [r.type, r]));
 
@@ -267,6 +271,41 @@ function bumpUploadCount(deviceId) {
   rec.uploads = trimmed;
 }
 
+// 积分等级：六个等级，按累计积分划分
+const LEVELS = [
+  { name: '尝鲜新生', min: 0, emoji: '🌱', note: '刚来食堂报到' },
+  { name: '食堂常客', min: 50, emoji: '🍚', note: '有自己常去的窗口' },
+  { name: '干饭达人', min: 150, emoji: '🍜', note: '闭着眼都能点菜' },
+  { name: '寻味向导', min: 400, emoji: '🧭', note: '能带朋友逛食堂' },
+  { name: '风味猎人', min: 900, emoji: '🏹', note: '新窗口第一个打卡' },
+  { name: '农餐元老', min: 1800, emoji: '👑', note: '食堂编外顾问' },
+];
+
+function levelIndexOf(total) {
+  let index = 0;
+  LEVELS.forEach((level, i) => { if (total >= level.min) index = i; });
+  return index;
+}
+
+function levelView(total) {
+  const index = levelIndexOf(total);
+  const current = LEVELS[index];
+  const next = LEVELS[index + 1] || null;
+  const span = next ? next.min - current.min : 1;
+  const done = next ? total - current.min : span;
+  return {
+    index,
+    level: index + 1,
+    name: current.name,
+    emoji: current.emoji,
+    note: current.note,
+    min: current.min,
+    next: next ? { level: index + 2, name: next.name, min: next.min } : null,
+    progress: Math.max(0, Math.min(1, done / span)),
+    toNext: next ? Math.max(0, next.min - total) : 0,
+  };
+}
+
 function pointsView(deviceId) {
   const rec = db.points[deviceId];
   const day = dayKey();
@@ -281,18 +320,39 @@ function pointsView(deviceId) {
       allPoints += item.total;
     }
   }
+  const total = rec ? rec.total : 0;
   return {
     deviceId,
-    total: rec ? rec.total : 0,
+    total,
     todayPoints,
     today,
     uploadsToday: captureUploadCount(deviceId),
     uploadLimit: PHOTO_DAILY_LIMIT,
     events: rec && Array.isArray(rec.events) ? rec.events.slice(-30).reverse() : [],
     rules: POINT_RULES,
+    levels: LEVELS,
+    level: levelView(total),
     community: { contributors, allPoints, photos: Object.keys(db.dishPhotos).length },
   };
 }
+
+// ---------------------------------------------------------------- 售罄上报
+function soldOutView() {
+  const now = Date.now();
+  const out = {};
+  for (const [dishId, rec] of Object.entries(db.soldOut || {})) {
+    if (!rec || rec.status !== 'out') continue;
+    if (now - rec.at > SOLD_OUT_MS) continue;
+    out[dishId] = {
+      at: rec.at,
+      ageMin: Math.max(0, Math.floor((now - rec.at) / 60000)),
+      by: rec.by || '热心同学',
+    };
+  }
+  return out;
+}
+
+const soldOutLimits = new Map(); // deviceId|dishId -> ts
 
 // ---------------------------------------------------------------- 菜品图片
 const PHOTO_DATA_URL = /^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=]+)$/i;
@@ -394,6 +454,49 @@ async function handleApi(req, res, pathname, query) {
 
   if (pathname === '/api/stats' && method === 'GET') {
     return sendJson(res, 200, stats());
+  }
+
+  if (pathname === '/api/sold-out' && method === 'GET') {
+    return sendJson(res, 200, { soldOut: soldOutView(), updatedAt: Date.now() });
+  }
+
+  if (pathname === '/api/sold-out' && method === 'POST') {
+    const body = await readBody(req);
+    const dishId = String(body.dishId || '');
+    const deviceId = cleanText(body.deviceId, 80);
+    const status = body.status === 'back' ? 'back' : 'out';
+    if (!dishIndex.has(dishId)) return fail(res, 400, '菜品不存在');
+    if (!deviceId) return fail(res, 400, '缺少设备标识');
+    const now = Date.now();
+    const key = deviceId + '|' + dishId;
+    const last = soldOutLimits.get(key) || 0;
+    // 「还有货」属于更正，不设冷却；「卖完了」才限频
+    if (status === 'out' && now - last < SOLD_OUT_COOLDOWN_MS) {
+      return fail(res, 429, '刚上报过，' + Math.ceil((SOLD_OUT_COOLDOWN_MS - (now - last)) / 1000) + ' 秒后再试');
+    }
+    soldOutLimits.set(key, now);
+    const found = dishIndex.get(dishId);
+    const dishName = found ? found.dish.name : dishId;
+    if (status === 'back') {
+      delete db.soldOut[dishId];
+    } else {
+      db.soldOut[dishId] = {
+        status: 'out',
+        at: now,
+        deviceId,
+        by: cleanText(body.by, 20) || '热心同学',
+      };
+    }
+    const points = awardPoints(deviceId, 'soldout', dishName);
+    persist();
+    return sendJson(res, 201, {
+      ok: true,
+      dishId,
+      status,
+      soldOut: soldOutView(),
+      points,
+      pointsView: pointsView(deviceId),
+    });
   }
 
   if (pathname === '/api/dish-photos' && method === 'GET') {

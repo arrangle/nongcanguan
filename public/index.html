@@ -123,6 +123,7 @@
 
       <button class="points-card" id="pointsCard" type="button" data-nav="points">
         <span class="points-card-top"><small>我的积分</small><b id="pointsCardValue">0</b></span>
+        <span class="points-card-level" id="pointsCardLevel">Lv.1 🌱 尝鲜新生</span>
         <span class="points-card-hint">上传菜品实拍 · 点评 · 上报排队都能加分</span>
       </button>
 
@@ -375,6 +376,8 @@
           <button class="button button-quiet" id="pointsRefresh" type="button">刷新</button>
         </div>
         <div class="points-hero" id="pointsHero"></div>
+        <h3 class="points-subtitle">等级 · 六个阶段</h3>
+        <div class="level-ladder" id="levelLadder"></div>
         <h3 class="points-subtitle">怎么赚积分</h3>
         <div class="points-rules" id="pointsRules"></div>
         <h3 class="points-subtitle">最近的记录</h3>
@@ -407,7 +410,7 @@
           <div class="blindbox-head">
             <div>
               <span class="eyebrow">BLIND BOX · 选择困难救星</span>
-              <h2>今天吃什么 <small>先选校区，随机一个食堂，再从这家食堂里抽一道</small></h2>
+              <h2>今天吃什么 <small>选校区 → 随机一家食堂 → 随机一个窗口，只在这个窗口里抽</small></h2>
             </div>
             <button class="button button-quiet" id="boxDraw" type="button">抽一个</button>
           </div>

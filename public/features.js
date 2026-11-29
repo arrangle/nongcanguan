@@ -77,9 +77,31 @@
     summary.queues = summary.queues || {};
     summary.ratings = summary.ratings || {};
     summary.stats = summary.stats || {};
+    if (typeof window.setSoldOut === 'function') window.setSoldOut(summary.soldOut || {});
     renderQueue();
     decorateCards();
   }
+
+  // 售罄 / 补货上报：任何设备都能报，60 秒内同一道菜只算一次
+  async function reportSoldOut(dishId, status) {
+    if (!dishId) return;
+    try {
+      const data = await api('/api/sold-out', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dishId: dishId, status: status === 'back' ? 'back' : 'out', deviceId: deviceId() }),
+      });
+      if (typeof window.setSoldOut === 'function') window.setSoldOut(data.soldOut || {});
+      if (typeof window.applyPoints === 'function') window.applyPoints(data.pointsView);
+      if (typeof renderDishDetail === 'function' && $('#dishDialog') && $('#dishDialog').open) renderDishDetail();
+      const gained = data.points && data.points.gained;
+      toast(status === 'back' ? '已更新为「还有货」' + (gained ? ' · +' + gained + ' 积分' : '')
+        : '已标记售罄，帮后面的同学少跑一趟' + (gained ? ' · +' + gained + ' 积分' : ''));
+    } catch (error) {
+      toast(error.message || '上报失败，稍后再试');
+    }
+  }
+  window.reportSoldOut = reportSoldOut;
 
   function renderQueue() {
     const list = $('#queueList');
@@ -352,20 +374,28 @@
 
     // 第一步：在这个校区里随机一家食堂
     const canteen = poolCanteens[Math.floor(Math.random() * poolCanteens.length)];
-    // 第二步：只在这家食堂里抽菜，保证抽到的是同一家食堂的菜
-    const canteenDishes = all.filter(function (dish) { return dish.window.canteenId === canteen.id; });
-    if (!canteenDishes.length) { toast('这家食堂暂时没有菜品'); return; }
+    // 第二步：在这家食堂里随机一个窗口（档口/分类），只在这个窗口里抽
+    const listWindows = (typeof windows !== 'undefined' && Array.isArray(windows)) ? windows : [];
+    const canteenWindows = listWindows.filter(function (w) {
+      return w.canteenId === canteen.id && (w.dishes || []).length > 0;
+    });
+    if (!canteenWindows.length) { toast('这家食堂暂时没有菜品'); return; }
+    const pickedWindow = canteenWindows[Math.floor(Math.random() * canteenWindows.length)];
+    const windowDishes = all.filter(function (dish) { return dish.window.id === pickedWindow.id; });
+    if (!windowDishes.length) { toast('这个窗口暂时没有菜品'); return; }
+
+    const windowLabel = (pickedWindow.number ? pickedWindow.number + ' 号 · ' : '') + pickedWindow.name;
 
     boxRolling = true;
     stage.classList.add('rolling');
     stage.innerHTML = '<div class="box-emoji shake">🎁</div><p class="box-loading">正在 ' +
-      esc(canteen.name) + ' 里摇盲盒…</p>';
+      esc(canteen.name) + ' · ' + esc(windowLabel) + ' 里摇盲盒…</p>';
 
     setTimeout(function () {
       let history = [];
       try { history = JSON.parse(localStorage.getItem('cau-box-history') || '[]'); } catch (_) { history = []; }
-      let pool = canteenDishes.filter(function (dish) { return history.indexOf(dish.id) === -1; });
-      if (!pool.length) pool = canteenDishes.slice();
+      let pool = windowDishes.filter(function (dish) { return history.indexOf(dish.id) === -1; });
+      if (!pool.length) pool = windowDishes.slice();
 
       const dish = pool[Math.floor(Math.random() * pool.length)];
       history.push(dish.id);

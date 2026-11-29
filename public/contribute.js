@@ -47,6 +47,8 @@
   // ------------------------------------------------------------------ 积分
   let pointsData = null;
 
+  let lastLevelIndex = null;
+
   function paintPoints(data) {
     pointsData = data || pointsData;
     if (!pointsData) return;
@@ -60,7 +62,24 @@
       nav.textContent = total;
       nav.hidden = total <= 0;
     }
+
+    const level = pointsData.level;
+    const sideLevel = $('#pointsCardLevel');
+    if (sideLevel && level) {
+      sideLevel.textContent = 'Lv.' + level.level + ' ' + level.emoji + ' ' + level.name;
+    }
+
+    // 升级了给个提示
+    if (level) {
+      if (lastLevelIndex !== null && level.index > lastLevelIndex) {
+        toast('升级啦 · Lv.' + level.level + ' ' + level.name);
+      }
+      lastLevelIndex = level.index;
+    }
   }
+
+  // 供 features.js 在售罄上报等动作后调用
+  window.applyPoints = paintPoints;
 
   async function loadPoints() {
     try {
@@ -84,13 +103,40 @@
     '</div>';
   }
 
+  function levelLadder() {
+    const levels = pointsData.levels || [];
+    const current = pointsData.level || { index: 0, progress: 0 };
+    return levels.map((level, index) => {
+      const state = index < current.index ? 'done' : index === current.index ? 'current' : 'locked';
+      return '<div class="level-step ' + state + '">' +
+        '<span class="lv-emoji">' + level.emoji + '</span>' +
+        '<div class="lv-copy"><strong>Lv.' + (index + 1) + ' ' + esc(level.name) + '</strong>' +
+          '<small>' + level.min + ' 分起 · ' + esc(level.note) + '</small></div>' +
+        (state === 'current' ? '<b class="lv-now">当前</b>' : '') +
+      '</div>';
+    }).join('');
+  }
+
   function renderPointsBody() {
     const hero = $('#pointsHero');
     if (!hero || !pointsData) return;
     const total = pointsData.total || 0;
     const today = pointsData.todayPoints || 0;
     const community = pointsData.community || {};
+    const level = pointsData.level || { level: 1, name: '尝鲜新生', emoji: '🌱', progress: 0, toNext: 0, next: null };
+    const percent = Math.round((level.progress || 0) * 100);
+
     hero.innerHTML =
+      '<div class="ph-level">' +
+        '<span class="ph-level-badge">' + level.emoji + '</span>' +
+        '<div class="ph-level-copy">' +
+          '<strong>Lv.' + level.level + ' ' + esc(level.name) + '</strong>' +
+          '<small>' + (level.next
+            ? '还差 ' + level.toNext + ' 分升级到「' + esc(level.next.name) + '」'
+            : '已经是最高等级，食堂编外顾问') + '</small>' +
+        '</div>' +
+      '</div>' +
+      '<div class="ph-track"><span style="width:' + percent + '%"></span></div>' +
       '<div class="ph-main"><span>我的积分</span><strong>' + total + '</strong>' +
         '<small>今天 ' + today + ' 分 · 今日已传 ' + (pointsData.uploadsToday || 0) + ' / ' + pointsData.uploadLimit + ' 张图</small></div>' +
       '<div class="ph-side">' +
@@ -99,6 +145,9 @@
         '<div><b>' + (community.allPoints || 0) + '</b><span>累计贡献分</span></div>' +
       '</div>' +
       '<button class="button button-primary ph-cta" type="button" data-nav="windows">去上传菜品图</button>';
+
+    const ladder = $('#levelLadder');
+    if (ladder) ladder.innerHTML = levelLadder();
 
     const rules = $('#pointsRules');
     if (rules) rules.innerHTML = (pointsData.rules || []).map(ruleRow).join('');

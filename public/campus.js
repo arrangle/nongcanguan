@@ -112,6 +112,12 @@
 
   window.renderCampusPage = render;
 
+  // 售罄状态更新后，如果正停在这一页就跟着刷新
+  window.refreshCampusIfVisible = function () {
+    const page = $('.page[data-page="all"]');
+    if (page && !page.hidden) render();
+  };
+
   // ---------------------------------------------------------------- 交互
   document.addEventListener('click', (event) => {
     const tab = event.target.closest('#campusSwitch [data-campus]');
@@ -154,6 +160,13 @@
     const photoButton = event.target.closest('[data-photo]');
     if (photoButton) {
       if (typeof window.openPhotoUpload === 'function') window.openPhotoUpload(photoButton.dataset.photo);
+      return;
+    }
+    const soldOutButton = event.target.closest('[data-soldout-report]');
+    if (soldOutButton) {
+      if (typeof window.reportSoldOut === 'function') {
+        window.reportSoldOut(soldOutButton.dataset.reportDish, soldOutButton.dataset.soldoutReport);
+      }
       return;
     }
     const favButton = event.target.closest('[data-fav]');

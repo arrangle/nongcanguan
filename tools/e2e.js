@@ -281,10 +281,20 @@ async function waitForPort(timeoutMs = 15000) {
       const d = allDishes.find(function (x) { return x.id === btn.getAttribute('data-box-open'); });
       return d ? d.window.canteenId : null;
     })()`);
+    const boxShown = await evaluate(`(function(){
+      const btn = document.querySelector('[data-box-open]');
+      if (!btn) return { shown: '', dishWindow: '' };
+      const d = allDishes.find(function (x) { return x.id === btn.getAttribute('data-box-open'); });
+      return {
+        shown: ((document.querySelector('.box-window') || {}).textContent || '').trim(),
+        dishWindow: d ? (((d.window.number ? d.window.number + ' 号 · ' : '') + d.window.name)).trim() : '',
+      };
+    })()`);
+    const sameWindow = Boolean(boxShown.shown) && boxShown.shown === boxShown.dishWindow;
     const EAST_IDS = ['gong1', 'gong2', 'gong3', 'yan1'];
     record('今日盲盒抽取（校区内）',
-      Boolean(boxName) && /kcal/.test(boxKcal) && EAST_IDS.indexOf(boxCanteenId) > -1,
-      boxCanteen + ' → ' + boxName + ' / ' + boxKcal);
+      Boolean(boxName) && /kcal/.test(boxKcal) && EAST_IDS.indexOf(boxCanteenId) > -1 && sameWindow,
+      boxCanteen + ' · ' + boxShown.shown + ' → ' + boxName);
     await evaluate(`document.querySelector('.blindbox-panel').scrollIntoView({ block: 'center' }), true`);
     await new Promise((r) => setTimeout(r, 2600));
     await screenshot('05-blindbox');
@@ -296,6 +306,53 @@ async function waitForPort(timeoutMs = 15000) {
     await new Promise((r) => setTimeout(r, 300));
     const favOn = await evaluate(`!!document.querySelector('.dish-fav.on')`);
     record('菜品收藏', favOn, favOn ? '已点亮' : '未点亮');
+
+    // 9.2 售罄上报：详情里点「卖完了」，卡片同步出现售罄标记，再点「还有货」恢复
+    await evaluate(`document.querySelector('#dishGrid .dish-card').click(), true`);
+    await waitFor('!!document.querySelector("#dishDialog [data-soldout-report]")', '售罄上报按钮', 6000);
+    // 若这道菜之前就被标过售罄，先恢复成有货，保证这轮从「卖完了」开始
+    await evaluate(`(function(){
+      const b = document.querySelector('#dishDialog [data-soldout-report]');
+      if (b && b.getAttribute('data-soldout-report') === 'back') b.click();
+      return true;
+    })()`);
+    await new Promise((r) => setTimeout(r, 800));
+
+    const soldTarget = await evaluate(`(function(){ const b=document.querySelector('#dishDialog [data-soldout-report]'); return { id: b.getAttribute('data-report-dish'), label: b.textContent.trim() }; })()`);
+    await evaluate(`document.querySelector('#dishDialog [data-soldout-report]').click(), true`);
+    await new Promise((r) => setTimeout(r, 900));
+    const soldDialogText = await evaluate(`(document.querySelector('.soldout-copy b') || {}).textContent || ''`);
+    await evaluate(`document.querySelector('#dishDialog').close(), true`);
+    await new Promise((r) => setTimeout(r, 400));
+    const ribbonCount = await evaluate(`document.querySelectorAll('#dishGrid .soldout-ribbon').length`);
+    record('售罄上报同步', ribbonCount >= 1 && /售罄/.test(soldDialogText), `${soldTarget.label} → 卡片标记 ${ribbonCount} 处`);
+    // 恢复成有货，避免留下脏数据（可能不止一道菜被标过售罄）
+    const soldCards = await evaluate(`document.querySelectorAll('#dishGrid .dish-card.is-soldout').length`);
+    for (let i = 0; i < soldCards; i += 1) {
+      await evaluate(`(function(){
+        const card = document.querySelector('#dishGrid .dish-card.is-soldout');
+        const btn = card ? card.querySelector('[data-soldout-report]') : null;
+        if (btn) btn.click();
+        return true;
+      })()`);
+      await new Promise((r) => setTimeout(r, 700));
+    }
+    await new Promise((r) => setTimeout(r, 600));
+    const ribbonAfter = await evaluate(`document.querySelectorAll('#dishGrid .soldout-ribbon').length`);
+    record('售罄恢复有货', ribbonAfter === 0, '恢复后售罄标记 ' + ribbonAfter + ' 处');
+
+    // 9.3 积分等级
+    await evaluate(`(function(){ const p=document.querySelector('#pointsCard'); if(p) p.click(); return true; })()`);
+    await waitFor('document.querySelectorAll("#levelLadder .level-step").length === 6', '积分等级', 6000);
+    const levelInfo = await evaluate(`(function(){
+      return {
+        steps: document.querySelectorAll('#levelLadder .level-step').length,
+        badge: (document.querySelector('.ph-level-copy strong') || {}).textContent || '',
+        hint: (document.querySelector('.ph-level-copy small') || {}).textContent || '',
+        side: (document.querySelector('#pointsCardLevel') || {}).textContent || ''
+      };
+    })()`);
+    record('积分等级', levelInfo.steps === 6 && /Lv\./.test(levelInfo.badge), `${levelInfo.badge} · ${levelInfo.hint}`);
 
     await evaluate(`document.querySelector('#logMealBtn').click(), true`);
     await new Promise((r) => setTimeout(r, 400));

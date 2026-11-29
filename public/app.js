@@ -142,6 +142,18 @@ window.setDishPhotos = (map) => {
   if (window.__appBooted && allDishes.length) renderDishes();
 };
 window.getDishPhotoMap = () => uploadedPhotos;
+
+// 售罄状态：由同学上报，/api/summary 每 60 秒同步一次
+let soldOutMap = {};
+window.setSoldOut = (map) => {
+  soldOutMap = map || {};
+  if (window.__appBooted && allDishes.length) {
+    renderDishes();
+    if (typeof window.refreshCampusIfVisible === "function") window.refreshCampusIfVisible();
+  }
+};
+window.isSoldOut = (dishId) => soldOutMap[dishId] || null;
+
 let tray = [];
 function restoreTray() {
   try {
@@ -225,12 +237,14 @@ function dishCard(d, options) {
   const photoButton = photo.match
     ? `<button class="dish-photo-btn subtle" type="button" data-photo="${d.id}" aria-label="给${d.name}换一张实拍图">换一张</button>`
     : `<button class="dish-photo-btn" type="button" data-photo="${d.id}" aria-label="上传${d.name}的实拍图，得 20 积分">拍照上传 <b>+20</b></button>`;
-  return `<article class="dish-card" data-dish="${d.id}" tabindex="0" role="button" aria-label="查看${d.name}营养详情">
+  const out = soldOutMap[d.id] || null;
+  return `<article class="dish-card${out ? " is-soldout" : ""}" data-dish="${d.id}" tabindex="0" role="button" aria-label="查看${d.name}营养详情">
     <div class="dish-card-image ${photo.match ? "" : "placeholder"}" style="--dish-color:${color};--dish-tint:${tint}">
       ${photo.match
         ? `<img src="${photo.src}" alt="${d.name}示意图" loading="lazy"><span class="ph-badge">${photo.uploaded ? "同学实拍" : "示意图"}</span>`
         : `<span class="ph-icon">${icon(d.icon)}</span><span class="ph-text">暂无配图</span>`}
       ${photoButton}
+      ${out ? `<span class="soldout-ribbon">已售罄</span>` : ""}
       <button class="dish-fav ${faved ? "on" : ""}" type="button" data-fav="${d.id}" aria-pressed="${faved}" aria-label="收藏${d.name}">${icon("heart")}</button>
     </div>
     <div class="dish-card-content">
@@ -238,11 +252,13 @@ function dishCard(d, options) {
         <h3>${d.name}</h3>
         ${priceHTML(d)}
       </div>
-      <div class="dish-meta">${d.source === "AI估算" ? "AI估算" : d.source} · ${round(d.kcal)} kcal/100g · 蛋白 ${one(d.protein)}g${state.query ? ` · ${d.window.number ? d.window.number + " 号窗口 · " : ""}${d.window.name}` : ""}${origin}</div>
+      <div class="dish-meta">${d.source === "AI估算" ? "AI估算" : d.source} · ${round(d.kcal)} kcal/100g · 蛋白 ${one(d.protein)}g${state.query ? ` · ${d.window.number ? d.window.number + " 号窗口 · " : ""}${d.window.name}` : ""}${origin}${out ? ` · <b class="soldout-note">同学报售罄 ${out.ageMin} 分钟前</b>` : ""}</div>
       <div class="dish-tags">${tags.map((t) => `<span>${t}</span>`).join("")}</div>
       <div class="dish-card-bottom">
         <button class="dish-detail-button" type="button" data-open="${d.id}">营养详情</button>
-        <button class="dish-add-button" type="button" data-add="${d.id}" aria-label="将${d.name}加入餐盘">＋ 加入餐盘</button>
+        ${out
+          ? `<button class="dish-add-button is-out" type="button" data-soldout-report="back" data-report-dish="${d.id}" aria-label="${d.name}还有货，帮忙更正">已售罄 · 还有货？</button>`
+          : `<button class="dish-add-button" type="button" data-add="${d.id}" aria-label="将${d.name}加入餐盘">＋ 加入餐盘</button>`}
       </div>
     </div>
   </article>`;
@@ -289,6 +305,7 @@ function renderDishDetail() {
   if (!d) return;
   const w = d.window;
   const photo = dishPhoto(d);
+  const out = soldOutMap[d.id] || null;
   const n = nutritionFor(d, state.detailFactor);
   const portionName = factor => factor === 0.5 ? "半份" : factor === 1.5 ? "1.5 份" : "标准份";
   const sourceText = d.source === "窗口公示"
@@ -312,6 +329,17 @@ function renderDishDetail() {
         <div><b>${photo.match ? (photo.uploaded ? "同学上传的实拍" : "示意图") : "帮忙拍一张？"}</b>
           <p>拍到菜品和窗口价牌更清楚；上传即可获得积分。</p></div>
         <button class="detail-photo-btn" type="button" data-photo="${d.id}">${photo.match ? "换一张" : "拍照上传 +20"}</button>
+      </div>
+      <div class="soldout-row${out ? " is-out" : ""}">
+        <div class="soldout-copy">
+          <b>${out ? "这道菜被同学报售罄了" : "现在窗口还有这道菜吗？"}</b>
+          <p>${out
+            ? "最近一次上报在 " + out.ageMin + " 分钟前；如果又补货了，点「还有货」帮大家更正（+2 积分）。"
+            : "看到卖完了就报一下，后面的同学少跑一趟（+2 积分）。"}</p>
+        </div>
+        ${out
+          ? `<button class="soldout-btn back" type="button" data-soldout-report="back" data-report-dish="${d.id}">还有货</button>`
+          : `<button class="soldout-btn" type="button" data-soldout-report="out" data-report-dish="${d.id}">卖完了</button>`}
       </div>
       <button class="button button-primary detail-add" data-detail-add="${d.id}">${icon("plus")}加入今日餐盘 · ${round(n.kcal)} kcal</button>
     </div>
@@ -456,6 +484,13 @@ $("#dishGrid").addEventListener("click", event => {
     if (typeof window.openPhotoUpload === "function") window.openPhotoUpload(photoButton.dataset.photo);
     return;
   }
+  const soldOutButton = event.target.closest("[data-soldout-report]");
+  if (soldOutButton) {
+    event.stopPropagation();
+    const dishId = soldOutButton.dataset.reportDish || (soldOutButton.closest("[data-dish]") || {}).dataset?.dish;
+    if (typeof window.reportSoldOut === "function") window.reportSoldOut(dishId, soldOutButton.dataset.soldoutReport);
+    return;
+  }
   const addButton = event.target.closest("[data-add]");
   if (addButton) {
     event.stopPropagation();
@@ -488,6 +523,11 @@ $("#dishDialogContent").addEventListener("click", event => {
   const photo = event.target.closest("[data-photo]");
   if (photo) {
     if (typeof window.openPhotoUpload === "function") window.openPhotoUpload(photo.dataset.photo);
+    return;
+  }
+  const soldOut = event.target.closest("[data-soldout-report]");
+  if (soldOut) {
+    if (typeof window.reportSoldOut === "function") window.reportSoldOut(soldOut.dataset.reportDish, soldOut.dataset.soldoutReport);
     return;
   }
   const add = event.target.closest("[data-detail-add]");
