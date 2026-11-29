@@ -249,12 +249,9 @@
     return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate());
   }
 
-  function logCurrentMeal() {
-    if (typeof tray === 'undefined' || !Array.isArray(tray) || !tray.length) {
-      toast('餐盘还是空的，先加两道菜再记录');
-      return;
-    }
-    const slot = slotForNow();
+  // 餐盘 → 一条可写入的记录（不含日期/餐次）
+  function trayMealPayload() {
+    if (typeof tray === 'undefined' || !Array.isArray(tray) || !tray.length) return null;
     const items = tray.map((item) => {
       const dish = (typeof getDish === 'function') ? getDish(item.dishId) : null;
       if (!dish) return null;
@@ -267,16 +264,72 @@
         veg: (dish.labels || []).includes('素食') || dish.icon === 'leaf'
       };
     }).filter(Boolean);
-    if (!items.length) { toast('餐盘里的菜还没加载完，稍后再试'); return; }
-
-    const row = {
-      date: dayKey(new Date()),
-      slot: slot,
+    if (!items.length) return null;
+    return {
       kcal: items.reduce((sum, item) => sum + item.kcal, 0),
       protein: items.reduce((sum, item) => sum + item.protein, 0),
       vegCount: items.filter((item) => item.veg).length,
-      items: items.map((item) => item.name + (item.qty > 1 ? ' ×' + item.qty : ''))
+      items: items.map((item) => item.name + (item.qty > 1 ? ' ×' + item.qty : '')),
     };
+  }
+
+  const dateForOffset = (offset) => {
+    const date = new Date();
+    date.setDate(date.getDate() - offset);
+    return date;
+  };
+
+  // 选日期 + 餐次后再写入，支持补记昨天/前天的某一餐
+  let logDraft = { dayOffset: 0, slot: 'lunch' };
+
+  function paintMealLog() {
+    const payload = trayMealPayload();
+    const summary = $('#mealLogSummary');
+    if (summary) {
+      summary.textContent = payload
+        ? '餐盘 ' + payload.items.length + ' 道 · 约 ' + payload.kcal + ' kcal · 蛋白 ' + payload.protein.toFixed(1) + ' g'
+        : '餐盘还是空的，先加两道菜再记录';
+    }
+    $$('#mealLogDays [data-log-day]').forEach((button) => {
+      button.classList.toggle('active', Number(button.getAttribute('data-log-day')) === logDraft.dayOffset);
+    });
+    $$('#mealLogSlots [data-log-slot]').forEach((button) => {
+      button.classList.toggle('active', button.getAttribute('data-log-slot') === logDraft.slot);
+    });
+
+    const dayLabel = ['今天', '昨天', '前天'][logDraft.dayOffset] || '今天';
+    const slotLabel = (SLOTS.find((s) => s.key === logDraft.slot) || {}).label || '这一餐';
+    const dateKey = dayKey(dateForOffset(logDraft.dayOffset));
+    const existing = readLog().find((row) => row.date === dateKey && row.slot === logDraft.slot);
+
+    const hint = $('#mealLogHint');
+    if (hint) {
+      hint.textContent = existing
+        ? dayLabel + slotLabel + '已经记过 ' + existing.kcal + ' kcal，确认后会追加进去'
+        : '会记到 ' + dayLabel + '的' + slotLabel;
+      hint.classList.toggle('is-existing', Boolean(existing));
+    }
+    const confirm = $('#mealLogConfirm');
+    if (confirm) confirm.textContent = existing ? '追加到' + slotLabel : '记到' + dayLabel + slotLabel;
+    if (confirm) confirm.disabled = !payload;
+  }
+
+  function openMealLogDialog() {
+    if (!trayMealPayload()) {
+      toast('餐盘还是空的，先加两道菜再记录');
+      return;
+    }
+    logDraft = { dayOffset: 0, slot: slotForNow() };
+    paintMealLog();
+    const dialog = $('#mealLogDialog');
+    if (dialog) dialog.showModal();
+  }
+
+  function confirmMealLog() {
+    const payload = trayMealPayload();
+    if (!payload) { toast('餐盘还是空的，先加两道菜再记录'); return; }
+    const dateKey = dayKey(dateForOffset(logDraft.dayOffset));
+    const row = Object.assign({ date: dateKey, slot: logDraft.slot }, payload);
 
     const rows = readLog();
     const same = rows.find((item) => item.date === row.date && item.slot === row.slot);
@@ -289,8 +342,12 @@
       rows.push(row);
     }
     writeLog(rows);
-    const label = (SLOTS.find((s) => s.key === slot) || {}).label || '这一餐';
-    toast(label + '已记下，可以在左侧「个人记录」查看');
+
+    const dayLabel = ['今天', '昨天', '前天'][logDraft.dayOffset] || '今天';
+    const slotLabel = (SLOTS.find((s) => s.key === logDraft.slot) || {}).label || '这一餐';
+    toast(dayLabel + '的' + slotLabel + '已记下，可以在左侧「个人记录」查看');
+    const dialog = $('#mealLogDialog');
+    if (dialog && dialog.open) dialog.close();
     if (currentPage === 'records') renderRecords();
   }
 
@@ -641,7 +698,22 @@
       if (event.target.value.trim()) setPage('windows');
     });
 
-    $('#logMealBtn') && $('#logMealBtn').addEventListener('click', logCurrentMeal);
+    $('#logMealBtn') && $('#logMealBtn').addEventListener('click', openMealLogDialog);
+    $('#mealLogConfirm') && $('#mealLogConfirm').addEventListener('click', confirmMealLog);
+    document.addEventListener('click', (event) => {
+      const day = event.target.closest('#mealLogDays [data-log-day]');
+      if (day) {
+        logDraft.dayOffset = Number(day.getAttribute('data-log-day')) || 0;
+        paintMealLog();
+        return;
+      }
+      const slot = event.target.closest('#mealLogSlots [data-log-slot]');
+      if (slot) {
+        logDraft.slot = slot.getAttribute('data-log-slot');
+        paintMealLog();
+      }
+    });
+    window.openMealLogDialog = openMealLogDialog;
     $('#recordsClear') && $('#recordsClear').addEventListener('click', () => {
       writeLog([]);
       renderRecords();

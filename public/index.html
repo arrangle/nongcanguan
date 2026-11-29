@@ -528,6 +528,36 @@
     <button class="button button-primary data-confirm" data-close="dataDialog">我知道了</button>
   </dialog>
 
+  <dialog class="meal-log-dialog" id="mealLogDialog">
+    <div class="dialog-header">
+      <div><span class="eyebrow">MEAL LOG · 记到哪一餐</span><h2>记下这一餐</h2></div>
+      <button class="icon-button" data-close="mealLogDialog" aria-label="关闭"><svg class="icon"><use href="#i-close"/></svg></button>
+    </div>
+    <div class="meal-log-body">
+      <p class="meal-log-summary" id="mealLogSummary">餐盘还是空的</p>
+
+      <p class="meal-log-label">哪一天</p>
+      <div class="meal-log-days" id="mealLogDays" role="group" aria-label="选择日期">
+        <button type="button" data-log-day="0" class="active">今天</button>
+        <button type="button" data-log-day="1">昨天</button>
+        <button type="button" data-log-day="2">前天</button>
+      </div>
+
+      <p class="meal-log-label">哪一餐</p>
+      <div class="meal-log-slots" id="mealLogSlots" role="group" aria-label="选择餐次">
+        <button type="button" data-log-slot="breakfast">🌅 早餐</button>
+        <button type="button" data-log-slot="lunch">☀️ 午餐</button>
+        <button type="button" data-log-slot="dinner">🌙 晚餐</button>
+      </div>
+
+      <p class="meal-log-hint" id="mealLogHint"></p>
+      <div class="meal-log-actions">
+        <button class="button button-quiet" type="button" data-close="mealLogDialog">取消</button>
+        <button class="button button-primary" id="mealLogConfirm" type="button">记到午餐</button>
+      </div>
+    </div>
+  </dialog>
+
   <dialog class="photo-dialog" id="photoDialog">
     <div class="photo-head">
       <div><span class="eyebrow">DISH PHOTO · 帮大家看见真菜</span><h2 id="photoDishName">上传菜品实拍</h2></div>

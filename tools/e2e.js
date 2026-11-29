@@ -355,7 +355,15 @@ async function waitForPort(timeoutMs = 15000) {
     record('积分等级', levelInfo.steps === 6 && /Lv\./.test(levelInfo.badge), `${levelInfo.badge} · ${levelInfo.hint}`);
 
     await evaluate(`document.querySelector('#logMealBtn').click(), true`);
-    await new Promise((r) => setTimeout(r, 400));
+    await waitFor('!!document.querySelector("#mealLogDialog") && document.querySelector("#mealLogDialog").open', '记录弹层', 5000);
+    await evaluate(`document.querySelector('[data-log-day="1"]').click(), true`);
+    await evaluate(`document.querySelector('[data-log-slot="breakfast"]').click(), true`);
+    await new Promise((r) => setTimeout(r, 300));
+    const logHint = await evaluate(`(document.querySelector('#mealLogHint') || {}).textContent || ''`);
+    const logConfirmLabel = await evaluate(`(document.querySelector('#mealLogConfirm') || {}).textContent || ''`);
+    record('饮食记录可选日期餐次', /昨天/.test(logHint) && /早餐/.test(logHint) && /昨天早餐/.test(logConfirmLabel), logHint);
+    await evaluate(`document.querySelector('#mealLogConfirm').click(), true`);
+    await new Promise((r) => setTimeout(r, 500));
     await evaluate(`(function(){ const nav=document.querySelector('[data-nav="records"]'); if(nav) nav.click(); return true; })()`);
     await new Promise((r) => setTimeout(r, 500));
     const recordCell = await evaluate(`(function(){ const c=document.querySelector('#recordsTable .meal-cell'); return c ? c.textContent.replace(/\\s+/g,' ').trim() : ''; })()`);

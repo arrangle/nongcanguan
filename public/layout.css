@@ -1204,3 +1204,29 @@ body { font-size: 15.5px; line-height: 1.7; }
   flex: 0 0 auto; padding: 2px 8px; border-radius: 999px;
   background: var(--green); color: #fff; font-size: 10px; font-weight: 600;
 }
+
+/* ================================================================
+   饮食记录：选择日期与餐次再记
+   ================================================================ */
+.meal-log-dialog { width: min(460px, calc(100vw - 28px)); border-radius: 22px; padding: 0; }
+.meal-log-body { padding: 4px 22px 22px; }
+.meal-log-summary {
+  margin: 0 0 14px; padding: 10px 12px;
+  border-radius: 12px; background: #f6f8f1; color: #4f6358; font-size: 12.5px;
+}
+.meal-log-label { margin: 14px 0 8px; color: #8d9a91; font-size: 11.5px; font-weight: 600; letter-spacing: 1px; }
+.meal-log-days, .meal-log-slots { display: flex; gap: 8px; flex-wrap: wrap; }
+.meal-log-days button, .meal-log-slots button {
+  flex: 1 1 0; min-height: 42px; padding: 0 10px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--surface);
+  color: #5f7267; font-size: 13px; white-space: nowrap;
+  transition: .16s ease;
+}
+.meal-log-days button:hover, .meal-log-slots button:hover { border-color: var(--green); color: var(--green); }
+.meal-log-days button.active, .meal-log-slots button.active {
+  border-color: var(--green); background: var(--green); color: #fff; font-weight: 600;
+}
+.meal-log-hint { margin-top: 12px; color: #8d9a91; font-size: 11.5px; line-height: 1.6; }
+.meal-log-hint.is-existing { color: #b4573f; }
+.meal-log-actions { display: flex; gap: 10px; margin-top: 16px; }
+.meal-log-actions .button { flex: 1; min-height: 44px; }

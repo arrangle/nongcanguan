@@ -297,3 +297,7 @@ dialog .icon-button:focus-visible,
   .ph-level { order: -1; }
   .points-card-level { font-size: 12px; }
 }
+
+@media (max-width: 900px) {
+  .meal-log-days button, .meal-log-slots button { min-height: 46px; }
+}
